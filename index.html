@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>단어 시한폭탄 퀴즈</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;700&display=swap');
+        
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #1a1a1a;
+            color: white;
+            overflow: hidden;
+        }
+
+        .title-font {
+            font-family: 'Black Han Sans', sans-serif;
+        }
+
+        .bomb-container {
+            position: relative;
+            width: 200px;
+            height: 200px;
+            margin: 0 auto;
+        }
+
+        .bomb-body {
+            width: 150px;
+            height: 150px;
+            background: radial-gradient(circle at 30% 30%, #444, #000);
+            border-radius: 50%;
+            position: absolute;
+            bottom: 0;
+            left: 25px;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.5);
+        }
+
+        .bomb-wick {
+            width: 10px;
+            height: 40px;
+            background: #634;
+            position: absolute;
+            top: 20px;
+            left: 95px;
+            transform: rotate(10deg);
+        }
+
+        .spark {
+            width: 20px;
+            height: 20px;
+            background: #ff0;
+            border-radius: 50%;
+            position: absolute;
+            top: 5px;
+            left: 100px;
+            box-shadow: 0 0 10px #f00, 0 0 20px #ff0;
+            animation: flicker 0.1s infinite;
+        }
+
+        @keyframes flicker {
+            0% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.2); opacity: 0.8; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        .timer-red {
+            color: #ff4d4d;
+            text-shadow: 0 0 10px rgba(255, 77, 77, 0.8);
+        }
+
+        .shake {
+            animation: shake 0.5s infinite;
+        }
+
+        @keyframes shake {
+            0% { transform: translate(1px, 1px) rotate(0deg); }
+            10% { transform: translate(-1px, -2px) rotate(-1deg); }
+            20% { transform: translate(-3px, 0px) rotate(1deg); }
+            30% { transform: translate(3px, 2px) rotate(0deg); }
+            40% { transform: translate(1px, -1px) rotate(1deg); }
+            50% { transform: translate(-1px, 2px) rotate(-1deg); }
+            60% { transform: translate(-3px, 1px) rotate(0deg); }
+            70% { transform: translate(3px, 1px) rotate(-1deg); }
+            80% { transform: translate(-1px, -1px) rotate(1deg); }
+            90% { transform: translate(1px, 2px) rotate(0deg); }
+            100% { transform: translate(1px, -2px) rotate(-1deg); }
+        }
+
+        .modal {
+            background-color: rgba(0,0,0,0.9);
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            z-index: 50;
+            align-items: center;
+            justify-content: center;
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-center min-h-screen p-4">
+
+    <!-- Start Screen -->
+    <div id="start-screen" class="text-center">
+        <h1 class="text-6xl mb-8 title-font text-yellow-500 animate__animated animate__bounceIn">시한폭탄 영단어</h1>
+        <p class="text-xl mb-8 text-gray-400">영영 풀이를 보고 단어를 맞추세요!<br>폭탄이 터지기 전까지 최대한 많이 맞춰야 합니다.</p>
+        <button onclick="startGame()" class="bg-red-600 hover:bg-red-700 text-white text-2xl px-12 py-4 rounded-full font-bold transition-transform hover:scale-110">게임 시작!</button>
+    </div>
+
+    <!-- Game UI -->
+    <div id="game-ui" class="hidden w-full max-w-2xl">
+        <div class="flex justify-between items-center mb-8 px-4">
+            <div class="text-2xl">Score: <span id="score" class="font-bold text-green-400">0</span></div>
+            <div id="timer-display" class="text-5xl title-font font-mono">15.00</div>
+        </div>
+
+        <div class="bomb-container mb-8" id="bomb-visual">
+            <div class="bomb-wick"></div>
+            <div class="spark"></div>
+            <div class="bomb-body"></div>
+        </div>
+
+        <div class="bg-gray-800 p-8 rounded-2xl border-4 border-gray-700 shadow-2xl mb-6 min-h-[150px] flex items-center justify-center">
+            <p id="definition" class="text-2xl text-center leading-relaxed italic"></p>
+        </div>
+
+        <div class="flex gap-2">
+            <input type="text" id="answer-input" placeholder="정답 단어 입력..." 
+                class="flex-1 p-4 rounded-xl text-black text-xl font-bold focus:outline-none focus:ring-4 focus:ring-red-500"
+                autocomplete="off">
+            <button onclick="checkAnswer()" class="bg-yellow-500 hover:bg-yellow-600 text-black font-bold px-8 py-4 rounded-xl text-xl">제출</button>
+        </div>
+        <p class="mt-4 text-center text-gray-500">엔터(Enter) 키로도 제출할 수 있습니다.</p>
+    </div>
+
+    <!-- Modals -->
+    <div id="result-modal" class="modal">
+        <div class="bg-white text-black p-10 rounded-3xl max-w-md w-full text-center">
+            <h2 id="result-title" class="text-4xl mb-4 title-font">펑! 터졌습니다!</h2>
+            <div class="text-6xl mb-6 font-bold text-red-600" id="final-score">0</div>
+            <p class="text-gray-600 mb-8" id="last-word-info"></p>
+            <button onclick="location.reload()" class="bg-black text-white px-10 py-3 rounded-full font-bold">다시 도전</button>
+        </div>
+    </div>
+
+    <!-- Audio Elements (Using Web Audio API or placeholders) -->
+    <script>
+        // Game Data from the provided CSV
+        const wordData = [
+            {word: "bowl", mean: "그릇", def: "a round, deep dish used for food"},
+            {word: "chef", mean: "요리사", def: "a person who prepares food for people to eat; cook"},
+            {word: "cherry tomato", mean: "방울토마토", def: "a type of very small tomato"},
+            {word: "different", mean: "다른", def: "not the same as something"},
+            {word: "enjoy", mean: "즐기다", def: "to like doing something"},
+            {word: "fair", mean: "박람회", def: "an event at which people show or sell things"},
+            {word: "flour", mean: "밀가루", def: "a powder used for making bread and cakes"},
+            {word: "regularly", mean: "규칙적으로", def: "at the same time every day, week, month, etc. and usually often"},
+            {word: "ride", mean: "타다", def: "to sit on a bicycle, motorcycle, or horse and make it move forward"},
+            {word: "sentence", mean: "문장", def: "a group of words that makes a statement or asks a question"},
+            {word: "skewer", mean: "막대/꼬챙이", def: "a thin piece of wood or metal"},
+            {word: "soon", mean: "곧", def: "in or within a short time; before long"},
+            {word: "teen", mean: "10대", def: "a young person between 13 and 19 years old"}
+        ];
+
+        let currentQuestion = null;
+        let score = 0;
+        let timeLeft = 15.0;
+        let gameActive = false;
+        let timerInterval;
+        let usedWords = [];
+
+        // Simple Audio Synthesis for effects (No external files needed)
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+        function playSound(type) {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            if (type === 'tick') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(800, audioCtx.currentTime);
+                gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.1);
+            } else if (type === 'correct') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(440, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(880, audioCtx.currentTime + 0.2);
+                gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.3);
+            } else if (type === 'explode') {
+                const noiseBuffer = audioCtx.createBuffer(1, audioCtx.sampleRate * 1, audioCtx.sampleRate);
+                const output = noiseBuffer.getChannelData(0);
+                for (let i = 0; i < audioCtx.sampleRate * 1; i++) {
+                    output[i] = Math.random() * 2 - 1;
+                }
+                const noise = audioCtx.createBufferSource();
+                noise.buffer = noiseBuffer;
+                const filter = audioCtx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(1000, audioCtx.currentTime);
+                filter.frequency.exponentialRampToValueAtTime(40, audioCtx.currentTime + 0.5);
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.gain.setValueAtTime(0.5, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.8);
+                noise.start();
+                noise.stop(audioCtx.currentTime + 1);
+            } else if (type === 'wrong') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(200, audioCtx.currentTime);
+                osc.frequency.setValueAtTime(150, audioCtx.currentTime + 0.1);
+                gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.2);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.2);
+            }
+        }
+
+        function startGame() {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('game-ui').classList.remove('hidden');
+            gameActive = true;
+            score = 0;
+            usedWords = [];
+            nextQuestion();
+            startTimer();
+        }
+
+        function nextQuestion() {
+            if (usedWords.length === wordData.length) usedWords = [];
+            
+            let availableWords = wordData.filter(w => !usedWords.includes(w.word));
+            currentQuestion = availableWords[Math.floor(Math.random() * availableWords.length)];
+            usedWords.push(currentQuestion.word);
+
+            document.getElementById('definition').innerText = currentQuestion.def;
+            document.getElementById('answer-input').value = '';
+            document.getElementById('answer-input').focus();
+        }
+
+        function checkAnswer() {
+            if (!gameActive) return;
+            const input = document.getElementById('answer-input').value.trim().toLowerCase();
+            const correct = currentQuestion.word.toLowerCase();
+
+            if (input === correct) {
+                playSound('correct');
+                score += 10;
+                document.getElementById('score').innerText = score;
+                // 시간 보너스
+                timeLeft = Math.min(timeLeft + 3, 20); 
+                nextQuestion();
+            } else {
+                playSound('wrong');
+                const inputEl = document.getElementById('answer-input');
+                inputEl.classList.add('animate__animated', 'animate__headShake');
+                setTimeout(() => inputEl.classList.remove('animate__animated', 'animate__headShake'), 500);
+            }
+        }
+
+        function startTimer() {
+            let lastTick = 0;
+            timerInterval = setInterval(() => {
+                timeLeft -= 0.01;
+                if (timeLeft <= 0) {
+                    gameOver();
+                } else {
+                    const display = document.getElementById('timer-display');
+                    display.innerText = timeLeft.toFixed(2);
+                    
+                    // 시간에 따른 연출
+                    if (timeLeft < 5) {
+                        display.classList.add('timer-red');
+                        document.getElementById('bomb-visual').classList.add('shake');
+                    } else {
+                        display.classList.remove('timer-red');
+                        document.getElementById('bomb-visual').classList.remove('shake');
+                    }
+
+                    // 초침 소리 (남은 시간에 따라 빨라짐)
+                    const tickInterval = timeLeft > 5 ? 1 : 0.4;
+                    if (Date.now() - lastTick > tickInterval * 1000) {
+                        playSound('tick');
+                        lastTick = Date.now();
+                    }
+                }
+            }, 10);
+        }
+
+        function gameOver() {
+            gameActive = false;
+            clearInterval(timerInterval);
+            playSound('explode');
+            
+            document.body.style.backgroundColor = '#ff4d4d';
+            setTimeout(() => {
+                document.body.style.backgroundColor = '#1a1a1a';
+            }, 200);
+
+            document.getElementById('final-score').innerText = score;
+            document.getElementById('last-word-info').innerText = `정답은 "${currentQuestion.word}" (${currentQuestion.mean}) 였습니다!`;
+            document.getElementById('result-modal').style.display = 'flex';
+        }
+
+        // Enter key support
+        document.getElementById('answer-input').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') checkAnswer();
+        });
+    </script>
+</body>
+</html>
